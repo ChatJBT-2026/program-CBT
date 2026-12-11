@@ -325,7 +325,7 @@
 
     <!-- Modal: Admin Login -->
     <div id="admin-login-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[60] flex items-center justify-center hidden p-4">
-        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5">
+        <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-5">
             <div class="flex justify-between items-center border-b pb-3">
                 <div class="flex items-center gap-2">
                     <div class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm font-bold">
@@ -366,9 +366,58 @@
                     </div>
                     <p class="text-xs text-emerald-700/80 mt-1">현재 관리자 계정으로 로그인되어 있습니다.</p>
                 </div>
-                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs text-slate-600 leading-relaxed">
-                    <b class="text-slate-800">다음 단계</b><br>
-                    이 관리자 화면에 문제 추가·수정·삭제 기능을 연결할 예정입니다.
+                <div class="border border-indigo-100 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h4 class="font-bold text-slate-800 text-sm">문제 등록 / 수정</h4>
+                        <span class="text-[10px] text-indigo-600 bg-indigo-50 px-2 py-1 rounded-full">Firestore 연동</span>
+                    </div>
+                    <input type="hidden" id="admin-question-edit-id">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <div>
+                            <label class="block font-bold text-slate-600 mb-1">자격증</label>
+                            <select id="admin-question-cert" onchange="updateAdminSubjectOptions()" class="w-full border border-slate-200 rounded-xl p-2.5 bg-white"></select>
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-600 mb-1">과목</label>
+                            <select id="admin-question-subject" class="w-full border border-slate-200 rounded-xl p-2.5 bg-white"></select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-600 mb-1 text-xs">문제</label>
+                        <textarea id="admin-question-text" rows="3" placeholder="문제 내용을 입력하세요." class="w-full border border-slate-200 rounded-xl p-3 text-xs"></textarea>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <input id="admin-option-0" placeholder="보기 1" class="w-full border border-slate-200 rounded-xl p-2.5">
+                        <input id="admin-option-1" placeholder="보기 2" class="w-full border border-slate-200 rounded-xl p-2.5">
+                        <input id="admin-option-2" placeholder="보기 3" class="w-full border border-slate-200 rounded-xl p-2.5">
+                        <input id="admin-option-3" placeholder="보기 4" class="w-full border border-slate-200 rounded-xl p-2.5">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <div>
+                            <label class="block font-bold text-slate-600 mb-1">정답 보기</label>
+                            <select id="admin-question-answer" class="w-full border border-slate-200 rounded-xl p-2.5 bg-white">
+                                <option value="0">1번</option><option value="1">2번</option><option value="2">3번</option><option value="3">4번</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-600 mb-1">해설 (선택)</label>
+                            <input id="admin-question-explanation" placeholder="정답 해설을 입력하세요." class="w-full border border-slate-200 rounded-xl p-2.5">
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="saveAdminQuestion()" id="admin-question-save-btn" class="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs">문제 저장</button>
+                        <button onclick="resetAdminQuestionForm()" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs">초기화</button>
+                    </div>
+                    <p id="admin-question-message" class="hidden text-xs rounded-xl p-2.5"></p>
+                </div>
+                <div class="border border-slate-200 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h4 class="font-bold text-slate-800 text-sm">등록된 문제</h4>
+                        <button onclick="loadAdminQuestions()" class="text-xs text-indigo-600 font-bold"><i class="fa-solid fa-rotate mr-1"></i>새로고침</button>
+                    </div>
+                    <div id="admin-question-list" class="space-y-2 text-xs">
+                        <p class="text-slate-400">문제 목록을 불러오려면 잠시 기다려 주세요.</p>
+                    </div>
                 </div>
                 <button onclick="adminLogout()" class="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl border border-slate-200 transition">
                     <i class="fa-solid fa-right-from-bracket mr-1"></i> 관리자 로그아웃
@@ -456,7 +505,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, addDoc, getDocs, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // PassMaster Firebase configuration
         const firebaseConfig = {
@@ -531,6 +580,7 @@
             if (isAdminUser) {
                 document.getElementById('admin-login-form').classList.add('hidden');
                 document.getElementById('admin-panel').classList.remove('hidden');
+                initializeAdminQuestionManager();
             } else {
                 document.getElementById('admin-login-form').classList.remove('hidden');
                 document.getElementById('admin-panel').classList.add('hidden');
@@ -579,6 +629,7 @@
                 document.getElementById('admin-login-form').classList.add('hidden');
                 document.getElementById('admin-panel').classList.remove('hidden');
                 document.getElementById('admin-password').value = '';
+                initializeAdminQuestionManager();
                 showToast('🔐 관리자 로그인에 성공했습니다.');
             } catch (e) {
                 console.error('Admin login error:', e);
@@ -618,6 +669,168 @@
                 console.log('Admin logout error:', e);
             }
         }
+
+        // 관리자 문제 관리: Firestore questions 컬렉션에 저장합니다.
+        let editingAdminQuestionId = null;
+        let adminQuestionManagerInitialized = false;
+
+        function initializeAdminQuestionManager() {
+            if (!isAdminUser || !db) return;
+            const certSelect = document.getElementById('admin-question-cert');
+            if (!certSelect) return;
+            if (!adminQuestionManagerInitialized) {
+                certSelect.innerHTML = CERT_DATA.map(cert => `<option value="${escapeAdminHtml(cert.id)}">${escapeAdminHtml(cert.title)}</option>`).join('');
+                updateAdminSubjectOptions();
+                adminQuestionManagerInitialized = true;
+            }
+            loadAdminQuestions();
+        }
+
+        function escapeAdminHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+        }
+
+        function updateAdminSubjectOptions(selectedSubject = '') {
+            const certId = document.getElementById('admin-question-cert')?.value || CERT_DATA[0].id;
+            const cert = CERT_DATA.find(item => item.id === certId) || CERT_DATA[0];
+            const subjectSelect = document.getElementById('admin-question-subject');
+            if (!subjectSelect) return;
+            subjectSelect.innerHTML = cert.subjects.map(subject => `<option value="${escapeAdminHtml(subject)}" ${subject === selectedSubject ? 'selected' : ''}>${escapeAdminHtml(subject)}</option>`).join('');
+        }
+
+        function showAdminQuestionMessage(message, isError = false) {
+            const el = document.getElementById('admin-question-message');
+            if (!el) return;
+            el.textContent = message;
+            el.className = `text-xs rounded-xl p-2.5 ${isError ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`;
+        }
+
+        function resetAdminQuestionForm() {
+            editingAdminQuestionId = null;
+            document.getElementById('admin-question-edit-id').value = '';
+            document.getElementById('admin-question-text').value = '';
+            for (let i = 0; i < 4; i++) document.getElementById(`admin-option-${i}`).value = '';
+            document.getElementById('admin-question-answer').value = '0';
+            document.getElementById('admin-question-explanation').value = '';
+            document.getElementById('admin-question-save-btn').textContent = '문제 저장';
+            const message = document.getElementById('admin-question-message');
+            if (message) message.classList.add('hidden');
+        }
+
+        async function saveAdminQuestion() {
+            if (!isAdminUser || !currentUser || !db) {
+                showAdminQuestionMessage('관리자 로그인이 필요합니다.', true);
+                return;
+            }
+            const certId = document.getElementById('admin-question-cert').value;
+            const cert = CERT_DATA.find(item => item.id === certId);
+            const subject = document.getElementById('admin-question-subject').value;
+            const question = document.getElementById('admin-question-text').value.trim();
+            const options = [0,1,2,3].map(i => document.getElementById(`admin-option-${i}`).value.trim());
+            const answer = Number(document.getElementById('admin-question-answer').value);
+            const explanation = document.getElementById('admin-question-explanation').value.trim();
+            if (!cert || !subject || !question || options.some(option => !option)) {
+                showAdminQuestionMessage('자격증, 과목, 문제, 보기 4개를 모두 입력해 주세요.', true);
+                return;
+            }
+            const payload = { certId, certTitle: cert.title, subject, question, options, answer, explanation, updatedAt: new Date().toISOString() };
+            const saveButton = document.getElementById('admin-question-save-btn');
+            saveButton.disabled = true;
+            saveButton.textContent = '저장 중...';
+            try {
+                if (editingAdminQuestionId) {
+                    await updateDoc(doc(db, 'questions', editingAdminQuestionId), payload);
+                    showAdminQuestionMessage('문제가 수정되었습니다.');
+                } else {
+                    payload.createdAt = new Date().toISOString();
+                    payload.createdBy = currentUser.uid;
+                    await addDoc(collection(db, 'questions'), payload);
+                    showAdminQuestionMessage('문제가 Firestore에 등록되었습니다.');
+                }
+                resetAdminQuestionForm();
+                await loadAdminQuestions();
+            } catch (error) {
+                console.error('Question save error:', error);
+                showAdminQuestionMessage(`저장에 실패했습니다. (${error.code || error.message})`, true);
+            } finally {
+                saveButton.disabled = false;
+                saveButton.textContent = editingAdminQuestionId ? '수정 저장' : '문제 저장';
+            }
+        }
+
+        async function loadAdminQuestions() {
+            const list = document.getElementById('admin-question-list');
+            if (!list) return;
+            if (!isAdminUser || !db) {
+                list.innerHTML = '<p class="text-rose-600">관리자 인증이 필요합니다.</p>';
+                return;
+            }
+            list.innerHTML = '<p class="text-slate-400">문제 목록을 불러오는 중...</p>';
+            try {
+                const snapshot = await getDocs(collection(db, 'questions'));
+                const certId = document.getElementById('admin-question-cert')?.value || CERT_DATA[0].id;
+                const rows = snapshot.docs.map(item => ({ id: item.id, ...item.data() })).filter(item => item.certId === certId);
+                if (!rows.length) {
+                    list.innerHTML = '<p class="text-slate-400 bg-slate-50 rounded-xl p-3">이 자격증에 등록된 문제가 아직 없습니다. 위 입력란에서 첫 문제를 등록해 보세요.</p>';
+                    return;
+                }
+                list.innerHTML = rows.map((item, index) => `
+                    <div class="border border-slate-200 rounded-xl p-3 space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0"><span class="text-indigo-600 font-bold">${index + 1}. ${escapeAdminHtml(item.subject || '')}</span><p class="text-slate-800 font-semibold mt-1 whitespace-pre-wrap">${escapeAdminHtml(item.question || '')}</p></div>
+                        </div>
+                        <div class="text-slate-500 space-y-1">${(item.options || []).map((option, i) => `<p>${i + 1}. ${escapeAdminHtml(option)}</p>`).join('')}</div>
+                        <p class="text-emerald-700 font-bold">정답: ${Number(item.answer) + 1}번</p>
+                        <div class="flex gap-2"><button onclick="editAdminQuestion('${item.id}')" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 font-bold">수정</button><button onclick="deleteAdminQuestion('${item.id}')" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 font-bold">삭제</button></div>
+                    </div>`).join('');
+            } catch (error) {
+                console.error('Question load error:', error);
+                list.innerHTML = `<p class="text-rose-600">문제 목록을 불러오지 못했습니다. (${escapeAdminHtml(error.code || error.message)})</p>`;
+            }
+        }
+
+        async function editAdminQuestion(questionId) {
+            if (!isAdminUser || !db) return;
+            try {
+                const snapshot = await getDoc(doc(db, 'questions', questionId));
+                if (!snapshot.exists()) { showAdminQuestionMessage('해당 문제가 이미 삭제되었습니다.', true); return; }
+                const item = snapshot.data();
+                document.getElementById('admin-question-cert').value = item.certId || CERT_DATA[0].id;
+                updateAdminSubjectOptions(item.subject || '');
+                document.getElementById('admin-question-text').value = item.question || '';
+                (item.options || []).forEach((option, i) => { if (i < 4) document.getElementById(`admin-option-${i}`).value = option; });
+                document.getElementById('admin-question-answer').value = String(item.answer ?? 0);
+                document.getElementById('admin-question-explanation').value = item.explanation || '';
+                editingAdminQuestionId = questionId;
+                document.getElementById('admin-question-edit-id').value = questionId;
+                document.getElementById('admin-question-save-btn').textContent = '수정 저장';
+                showAdminQuestionMessage('수정할 내용을 입력한 뒤 수정 저장을 눌러 주세요.');
+                await loadAdminQuestions();
+            } catch (error) {
+                showAdminQuestionMessage(`문제를 불러오지 못했습니다. (${error.code || error.message})`, true);
+            }
+        }
+
+        async function deleteAdminQuestion(questionId) {
+            if (!isAdminUser || !db) return;
+            if (!confirm('이 문제를 삭제할까요? 삭제 후에는 복구할 수 없습니다.')) return;
+            try {
+                await deleteDoc(doc(db, 'questions', questionId));
+                if (editingAdminQuestionId === questionId) resetAdminQuestionForm();
+                showAdminQuestionMessage('문제가 삭제되었습니다.');
+                await loadAdminQuestions();
+            } catch (error) {
+                showAdminQuestionMessage(`삭제에 실패했습니다. (${error.code || error.message})`, true);
+            }
+        }
+
+        window.initializeAdminQuestionManager = initializeAdminQuestionManager;
+        window.updateAdminSubjectOptions = updateAdminSubjectOptions;
+        window.resetAdminQuestionForm = resetAdminQuestionForm;
+        window.saveAdminQuestion = saveAdminQuestion;
+        window.loadAdminQuestions = loadAdminQuestions;
+        window.editAdminQuestion = editAdminQuestion;
+        window.deleteAdminQuestion = deleteAdminQuestion;
 
         window.openAdminLoginModal = openAdminLoginModal;
         window.closeAdminLoginModal = closeAdminLoginModal;
