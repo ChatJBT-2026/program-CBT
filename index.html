@@ -1327,8 +1327,12 @@
         }
 
         function submitExam() {
-            clearInterval(state.cbtExam.timerInterval);
             const qList = state.cbtExam.questions;
+            if (!Array.isArray(qList) || qList.length === 0) {
+                showToast('제출할 문제가 없습니다. 먼저 문제를 불러와 주세요.');
+                return;
+            }
+            clearInterval(state.cbtExam.timerInterval);
             let correctCount = 0;
             let wrongItems = [];
 
@@ -1373,15 +1377,27 @@
             }
 
             const breakdown = document.getElementById('result-subject-breakdown');
+            const subjectStats = state.selectedCert.subjects.map((subject) => {
+                const subjectQuestions = qList.filter(question => question.subject === subject);
+                const subjectCorrect = subjectQuestions.reduce((count, question) => {
+                    const questionIndex = qList.indexOf(question);
+                    return count + (state.cbtExam.userAnswers[questionIndex] === question.answer ? 1 : 0);
+                }, 0);
+                const subjectRate = subjectQuestions.length
+                    ? Math.round((subjectCorrect / subjectQuestions.length) * 100)
+                    : null;
+                return { subject, total: subjectQuestions.length, correct: subjectCorrect, rate: subjectRate };
+            });
+
             breakdown.innerHTML = `
                 <div class="flex justify-between items-center border-b pb-1">
                     <span class="font-bold text-slate-700">과목명</span>
-                    <span class="font-bold text-slate-700">성취도</span>
+                    <span class="font-bold text-slate-700">실제 정답률</span>
                 </div>
-                ${state.selectedCert.subjects.map(sub => `
-                    <div class="flex justify-between items-center text-slate-600">
-                        <span>${sub}</span>
-                        <span class="font-semibold text-brand-600">${Math.floor(Math.random() * 25 + 75)}%</span>
+                ${subjectStats.map(stat => `
+                    <div class="flex justify-between items-center text-slate-600 gap-3">
+                        <span>${stat.subject}</span>
+                        <span class="font-semibold text-brand-600 text-right">${stat.total ? `${stat.rate}% (${stat.correct}/${stat.total})` : '출제 없음'}</span>
                     </div>
                 `).join('')}
             `;
