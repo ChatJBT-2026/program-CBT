@@ -505,7 +505,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, addDoc, getDocs, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, addDoc, getDocs, updateDoc, deleteDoc, query, where } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // PassMaster Firebase configuration
         const firebaseConfig = {
@@ -522,6 +522,9 @@
         let auth = null;
         let currentUser = null;
         let isAdminUser = false;
+        let resolveInitialAuthState;
+        const initialAuthStateReady = new Promise(resolve => { resolveInitialAuthState = resolve; });
+        let initialAuthStateResolved = false;
 
         try {
             const app = initializeApp(firebaseConfig);
@@ -535,6 +538,10 @@
 
             onAuthStateChanged(auth, async (user) => {
                 currentUser = user;
+                if (!initialAuthStateResolved) {
+                    initialAuthStateResolved = true;
+                    resolveInitialAuthState(user);
+                }
                 if (!user) {
                     isAdminUser = false;
                     updateAdminButton();
@@ -855,37 +862,88 @@
             }
         };
 
-        function startCbtExam(certId) {
+        async function loadFirestoreExamQuestions(certId) {
+            if (!db || !auth) throw new Error('Firebase 연결이 준비되지 않았습니다.');
+
+            // 초기 인증 상태 확인이 끝난 뒤, 학생은 익명 인증으로 문제를 읽습니다.
+            await initialAuthStateReady;
+            if (!auth.currentUser) {
+                const credential = await signInAnonymously(auth);
+                currentUser = credential.user;
+            } else {
+                currentUser = auth.currentUser;
+            }
+
+            const questionsQuery = query(
+                collection(db, 'questions'),
+                where('certId', '==', certId)
+            );
+            const snapshot = await getDocs(questionsQuery);
+
+            return snapshot.docs.map((item) => {
+                const data = item.data();
+                const options = Array.isArray(data.options) ? data.options.map(value => String(value ?? '')) : [];
+                const answer = Number(data.answer);
+                if (!data.question || options.length !== 4 || !Number.isInteger(answer) || answer < 0 || answer > 3) {
+                    return null;
+                }
+                return {
+                    id: item.id,
+                    subject: data.subject || '기타',
+                    question: String(data.question),
+                    options,
+                    answer,
+                    explanation: String(data.explanation || '')
+                };
+            }).filter(Boolean);
+        }
+
+        async function startCbtExam(certId) {
             if (certId) {
                 const cert = CERT_DATA.find(c => c.id === certId);
                 if (cert) state.selectedCert = cert;
             }
-            if (!state.selectedCert) {
-                state.selectedCert = CERT_DATA[0];
-            }
+            if (!state.selectedCert) state.selectedCert = CERT_DATA[0];
 
-            // Update UI headers
             const activeCertDisplay = document.getElementById('active-cert-display');
             const cbtCertTitle = document.getElementById('cbt-cert-title');
             if (activeCertDisplay) activeCertDisplay.innerText = state.selectedCert.title;
             if (cbtCertTitle) cbtCertTitle.innerText = `${state.selectedCert.title} 필기 모의고사`;
 
-            // Generate 60 dynamically shuffled & randomized questions
-            state.cbtExam.questions = generate60ExamQuestions(state.selectedCert.id);
-            state.cbtExam.userAnswers = {};
-            state.cbtExam.starred = {};
-            state.cbtExam.currentIndex = 0;
-            state.cbtExam.timerSeconds = 3600; // 60 minutes for 60 questions
-
             clearInterval(state.cbtExam.timerInterval);
-            startTimer();
-            renderCbtQuestion();
-            renderOmrGrid();
+            state.cbtExam.questions = [];
+            showToast(`📚 [${state.selectedCert.title}] 등록된 문제를 불러오는 중입니다...`);
 
-            // Switch to study tab
-            switchTab('study', false);
+            try {
+                const firestoreQuestions = await loadFirestoreExamQuestions(state.selectedCert.id);
+                if (!firestoreQuestions.length) {
+                    showToast(`⚠️ ${state.selectedCert.title}에 등록된 문제가 없습니다. 관리자 화면에서 문제를 먼저 등록해 주세요.`);
+                    return;
+                }
 
-            showToast(`🎲 [${state.selectedCert.title}] 60문항 CBT 모의고사가 시작되었습니다.`);
+                // 실제 등록된 문제만 출제합니다. 60개 미만이면 등록된 개수만 출제하며 임의로 복제하지 않습니다.
+                state.cbtExam.questions = shuffleArray(firestoreQuestions);
+                state.cbtExam.userAnswers = {};
+                state.cbtExam.starred = {};
+                state.cbtExam.currentIndex = 0;
+                state.cbtExam.timerSeconds = Math.max(60, state.cbtExam.questions.length * 60);
+                const timerDisplay = document.getElementById('cbt-timer');
+                if (timerDisplay) {
+                    const minutes = Math.floor(state.cbtExam.timerSeconds / 60).toString().padStart(2, '0');
+                    const seconds = (state.cbtExam.timerSeconds % 60).toString().padStart(2, '0');
+                    timerDisplay.innerText = `${minutes}:${seconds}`;
+                }
+
+                startTimer();
+                renderCbtQuestion();
+                renderOmrGrid();
+                switchTab('study', false);
+
+                showToast(`✅ [${state.selectedCert.title}] Firebase 문제 ${state.cbtExam.questions.length}개를 불러왔습니다.`);
+            } catch (error) {
+                console.error('Firestore exam question load error:', error);
+                showToast(`문제를 불러오지 못했습니다. Firebase 로그인 및 보안 규칙을 확인해 주세요. (${error.code || error.message})`);
+            }
         }
 
         async function syncWrongNotesToFirestore() {
